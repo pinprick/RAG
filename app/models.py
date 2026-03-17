@@ -1,0 +1,61 @@
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+
+ChunkStrategy = Literal["fixed", "structured"]
+
+
+@dataclass(slots=True)
+class Document:
+    source: str
+    title: str
+    text: str
+    kind: str
+
+
+@dataclass(slots=True)
+class ChunkMetadata:
+    source: str
+    title: str
+    section: str
+    chunk_id: str
+    strategy: ChunkStrategy
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+@dataclass(slots=True)
+class Chunk:
+    text: str
+    metadata: ChunkMetadata
+
+    def to_dict(self) -> dict:
+        data = self.metadata.to_dict()
+        data["text"] = self.text
+        return data
+
+
+@dataclass(slots=True)
+class SearchResult:
+    text: str
+    score: float
+    source: str
+    title: str
+    section: str
+    chunk_id: str
+    strategy: ChunkStrategy
+
+
+class BuildIndexRequest(BaseModel):
+    strategy: ChunkStrategy
+
+
+class SearchRequest(BaseModel):
+    query: str = Field(min_length=1)
+    top_k: int = Field(default=5, ge=1, le=50)
+    strategy: ChunkStrategy | None = None
