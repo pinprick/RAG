@@ -1,15 +1,22 @@
 from __future__ import annotations
 
+import logging
+
 from fastapi import FastAPI, HTTPException
 
 from .chunking import get_chunker
-from .comparison import chunk_stats, summarize_strategy
+from .comparison import chunk_stats, compare_retrieval_modes, summarize_strategy
 from .config import settings
 from .embeddings import EmbeddingError, OllamaEmbeddingClient
 from .index_store import IndexStore
 from .loaders import load_documents
 from .models import BuildIndexRequest, SearchRequest
-from .search import search_index
+from .search import run_retrieval
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s [%(name)s] %(message)s",
+)
 
 app = FastAPI(title="Minimal Local RAG Server", version="0.1.0")
 
@@ -66,13 +73,13 @@ def compare() -> dict:
 @app.post("/search")
 def search(request: SearchRequest) -> dict:
     try:
-        results = search_index(request.query, request.top_k, request.strategy)
+        response = run_retrieval(request.query, request.top_k, request.strategy)
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except EmbeddingError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
-    return {
+    payload = {
         "results": [
             {
                 "text": result.text,
@@ -83,6 +90,23 @@ def search(request: SearchRequest) -> dict:
                 "chunk_id": result.chunk_id,
                 "strategy": result.strategy,
             }
-            for result in results
+            for result in response.results
         ]
     }
+    if request.debug:
+        payload["debug"] = response.debug
+    return payload
+
+
+@app.post("/compare-retrieval")
+def compare_retrieval(request: SearchRequest) -> dict:
+    try:
+        return compare_retrieval_modes(
+            query=request.query,
+            top_k=request.top_k,
+            strategy=request.strategy,
+        )
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except EmbeddingError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc

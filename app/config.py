@@ -13,6 +13,11 @@ class Settings:
     fixed_chunk_overlap: int = 120
     search_default_top_k: int = 5
     max_structured_section_chars: int = 1600
+    retrieval_top_k_before_filter: int = 10
+    retrieval_top_k_after_filter: int = 5
+    retrieval_similarity_threshold: float = 0.2
+    retrieval_use_query_rewrite: bool = True
+    retrieval_use_relevance_filter: bool = True
 
     def __post_init__(self) -> None:
         self.documents_dir = self.base_dir / "documents"

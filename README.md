@@ -22,6 +22,14 @@
   - `POST /build-index`
   - `GET /compare`
   - `POST /search`
+  - `POST /compare-retrieval`
+- Query rewrite перед embeddings/search
+- Двухэтапный retrieval:
+  - `top_k_before_filter`
+  - cosine similarity threshold filter
+  - сортировка по `score desc`
+  - `top_k_after_filter`
+- Подробный retrieval debug и logging
 
 ## Структура проекта
 
@@ -190,6 +198,63 @@ curl -X POST http://localhost:8001/search \
   -d '{"query":"what is structured chunking?","top_k":5,"strategy":"structured"}'
 ```
 
+С подробным debug по retrieval pipeline:
+
+```bash
+curl -X POST http://localhost:8001/search \
+  -H "Content-Type: application/json" \
+  -d '{"query":"how does vector search work?","top_k":5,"debug":true}'
+```
+
+Пример ответа:
+
+```json
+{
+  "results": [
+    {
+      "text": "...",
+      "score": 0.8123,
+      "source": "documents/example.md",
+      "title": "Example",
+      "section": "Vector Search",
+      "chunk_id": "structured-2",
+      "strategy": "structured"
+    }
+  ],
+  "debug": {
+    "original_query": "how does vector search work?",
+    "rewritten_query": "vector search work",
+    "strategy": "structured",
+    "retrieval_config": {
+      "top_k_before_filter": 10,
+      "top_k_after_filter": 5,
+      "similarity_threshold": 0.2,
+      "use_query_rewrite": true,
+      "use_relevance_filter": true
+    },
+    "candidate_count_before_filter": 10,
+    "candidate_scores": [],
+    "filtered_out": [],
+    "remaining_after_filter": [],
+    "final_chunks": []
+  }
+}
+```
+
+### Сравнение retrieval режимов на одном query
+
+```bash
+curl -X POST http://localhost:8001/compare-retrieval \
+  -H "Content-Type: application/json" \
+  -d '{"query":"how does vector search work?","top_k":5,"strategy":"structured"}'
+```
+
+Режимы:
+
+- `baseline`: старое поведение без rewrite и без relevance filter
+- `filter_only`: только расширенный candidate set + threshold filter
+- `rewrite_and_filter`: rewrite + threshold filter
+
 ## Как работают стратегии chunking
 
 ### 1. Fixed-size chunking
@@ -213,11 +278,42 @@ curl -X POST http://localhost:8001/search \
 - Metadata: типизирована и хранится вместе с текстом chunk в JSON
 - FAISS: используется `IndexFlatIP` с L2 normalization для cosine similarity
 - Сравнение 2 стратегий: доступно через `GET /compare`
+- Query rewrite: добавлен перед embeddings/search
+- Retrieval filtering: использует текущий FAISS score как relevance score
+- Retrieval comparison: доступен через `POST /compare-retrieval`
+
+## Retrieval настройки
+
+Настройки лежат в `app/config.py`:
+
+- `retrieval_top_k_before_filter = 10`
+- `retrieval_top_k_after_filter = 5`
+- `retrieval_similarity_threshold = 0.2`
+- `retrieval_use_query_rewrite = True`
+- `retrieval_use_relevance_filter = True`
+
+Поведение:
+
+- Вектора уже нормализуются через `faiss.normalize_L2(...)`
+- Индекс использует `IndexFlatIP`
+- Поэтому `score` в retrieval трактуется как cosine similarity и используется как relevance score без дополнительного преобразования
+
+## Logging
+
+Сервер теперь пишет через стандартный `logging`:
+
+- `original_query`
+- `rewritten_query`
+- candidate scores до фильтрации
+- какие chunks были отфильтрованы по threshold
+- что осталось после фильтрации
+- какие chunks попали в финальный ответ
 
 ## Ограничения текущего baseline
 
 - PDF пока не поддерживается, чтобы не усложнять проект
-- Нет reranking и оценки качества retrieval
+- Query rewrite сделан как локальный lightweight normalization/rewrite, без отдельной LLM rewrite-модели
+- Нет отдельного reranking поверх FAISS similarity
 - Нет инкрементального обновления индекса
 - Конфигурация задается в `app/config.py`, без `.env`
 
