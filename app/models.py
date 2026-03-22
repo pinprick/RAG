@@ -62,3 +62,8 @@ class SearchRequest(BaseModel):
     top_k: int = Field(default=settings.retrieval_top_k_after_filter, ge=1, le=50)
     strategy: ChunkStrategy | None = None
     debug: bool = False
+    use_query_rewrite: bool | None = None
+    use_relevance_filter: bool | None = None
+    top_k_before_filter: int | None = Field(default=None, ge=1, le=100)
+    top_k_after_filter: int | None = Field(default=None, ge=1, le=100)
+    similarity_threshold: float | None = Field(default=None, ge=0.0, le=1.0)

@@ -68,6 +68,37 @@ def compare_retrieval_modes(query: str, top_k: int, strategy: ChunkStrategy | No
     }
 
 
+def make_retrieval_config(
+    *,
+    top_k: int,
+    top_k_before_filter: int | None = None,
+    top_k_after_filter: int | None = None,
+    similarity_threshold: float | None = None,
+    use_query_rewrite: bool | None = None,
+    use_relevance_filter: bool | None = None,
+) -> RetrievalConfig:
+    base = default_retrieval_config(top_k)
+    return RetrievalConfig(
+        top_k_before_filter=top_k_before_filter or base.top_k_before_filter,
+        top_k_after_filter=top_k_after_filter or base.top_k_after_filter,
+        similarity_threshold=(
+            similarity_threshold
+            if similarity_threshold is not None
+            else base.similarity_threshold
+        ),
+        use_query_rewrite=(
+            use_query_rewrite
+            if use_query_rewrite is not None
+            else base.use_query_rewrite
+        ),
+        use_relevance_filter=(
+            use_relevance_filter
+            if use_relevance_filter is not None
+            else base.use_relevance_filter
+        ),
+    )
+
+
 def _serialize_retrieval_mode(
     query: str,
     top_k: int,

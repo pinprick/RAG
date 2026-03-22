@@ -5,7 +5,7 @@ import logging
 from fastapi import FastAPI, HTTPException
 
 from .chunking import get_chunker
-from .comparison import chunk_stats, compare_retrieval_modes, summarize_strategy
+from .comparison import chunk_stats, compare_retrieval_modes, make_retrieval_config, summarize_strategy
 from .config import settings
 from .embeddings import EmbeddingError, OllamaEmbeddingClient
 from .index_store import IndexStore
@@ -19,6 +19,65 @@ logging.basicConfig(
 )
 
 app = FastAPI(title="Minimal Local RAG Server", version="0.1.0")
+
+EXAMPLE_QUERIES = [
+    {
+        "category": "normal",
+        "query": "How does vector search work in this project?",
+        "expected": "Relevant chunks should produce a grounded answer with sources and quotes.",
+    },
+    {
+        "category": "normal",
+        "query": "What is structured chunking?",
+        "expected": "Should cite chunks describing the structured strategy and sections.",
+    },
+    {
+        "category": "edge",
+        "query": "How are retrieval results filtered before the final answer?",
+        "expected": "May return a narrower answer if only part of the pipeline is present in the top chunks.",
+    },
+    {
+        "category": "failure",
+        "query": "What is the capital of Mars colony seven?",
+        "expected": "Should return the insufficient-context fallback.",
+    },
+]
+
+
+def _build_sources(results: list) -> list[dict]:
+    seen: set[str] = set()
+    sources: list[dict] = []
+    for result in results:
+        chunk_id = result.chunk_id.strip()
+        if not chunk_id or chunk_id in seen:
+            continue
+        seen.add(chunk_id)
+        sources.append(
+            {
+                "source": result.source,
+                "section": result.section,
+                "chunk_id": chunk_id,
+            }
+        )
+    return sources
+
+
+def _build_quotes(results: list, max_quote_chars: int = 280) -> list[dict]:
+    quotes: list[dict] = []
+    for result in results:
+        chunk_id = result.chunk_id.strip()
+        if not chunk_id or not result.text:
+            continue
+        quote_text = result.text[:max_quote_chars]
+        if not quote_text:
+            continue
+        quotes.append(
+            {
+                "chunk_id": chunk_id,
+                "text": quote_text,
+            }
+        )
+    return quotes
 
 
 @app.get("/health")
@@ -73,13 +132,38 @@ def compare() -> dict:
 @app.post("/search")
 def search(request: SearchRequest) -> dict:
     try:
-        response = run_retrieval(request.query, request.top_k, request.strategy)
+        retrieval_config = make_retrieval_config(
+            top_k=request.top_k,
+            top_k_before_filter=request.top_k_before_filter,
+            top_k_after_filter=request.top_k_after_filter,
+            similarity_threshold=request.similarity_threshold,
+            use_query_rewrite=request.use_query_rewrite,
+            use_relevance_filter=request.use_relevance_filter,
+        )
+        response = run_retrieval(
+            request.query,
+            request.top_k,
+            request.strategy,
+            retrieval_config=retrieval_config,
+        )
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except EmbeddingError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
+    best_score = response.results[0].score if response.results else 0.0
+    insufficiency_threshold = (
+        request.similarity_threshold
+        if request.similarity_threshold is not None
+        else settings.grounded_answer_threshold
+    )
+    is_insufficient_context = best_score < insufficiency_threshold
+    sources = [] if is_insufficient_context else _build_sources(response.results)
+    quotes = [] if is_insufficient_context else _build_quotes(response.results)
     payload = {
+        "answer": "",
+        "sources": sources,
+        "quotes": quotes,
         "results": [
             {
                 "text": result.text,
@@ -91,7 +175,23 @@ def search(request: SearchRequest) -> dict:
                 "strategy": result.strategy,
             }
             for result in response.results
-        ]
+        ],
+        "query": request.query,
+        "rewritten_query": response.debug.get("rewritten_query"),
+        "best_score": best_score,
+        "is_insufficient_context": is_insufficient_context,
+        "retrieval": {
+            "top_k_before_filter": retrieval_config.top_k_before_filter,
+            "top_k_after_filter": retrieval_config.top_k_after_filter,
+            "similarity_threshold": retrieval_config.similarity_threshold,
+            "rewrite_enabled": retrieval_config.use_query_rewrite,
+            "filter_enabled": retrieval_config.use_relevance_filter,
+            "retrieved_count_before_filter": response.debug.get("candidate_count_before_filter"),
+            "retrieved_count_after_filter": len(response.results),
+            "grounded_answer_threshold": settings.grounded_answer_threshold,
+            "insufficiency_threshold": insufficiency_threshold,
+            "best_score": best_score,
+        },
     }
     if request.debug:
         payload["debug"] = response.debug
@@ -110,3 +210,8 @@ def compare_retrieval(request: SearchRequest) -> dict:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except EmbeddingError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.get("/search-examples")
+def search_examples() -> dict:
+    return {"examples": EXAMPLE_QUERIES}
