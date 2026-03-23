@@ -13,6 +13,7 @@ class Settings:
     fixed_chunk_overlap: int = 120
     search_default_top_k: int = 5
     max_structured_section_chars: int = 1600
+    structured_expansion_window: int = 1
     retrieval_top_k_before_filter: int = 10
     retrieval_top_k_after_filter: int = 5
     retrieval_similarity_threshold: float = 0.2

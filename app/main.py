@@ -66,9 +66,10 @@ def _build_quotes(results: list, max_quote_chars: int = 280) -> list[dict]:
     quotes: list[dict] = []
     for result in results:
         chunk_id = result.chunk_id.strip()
-        if not chunk_id or not result.text:
+        quote_source_text = (result.matched_chunk_text or result.text).strip()
+        if not chunk_id or not quote_source_text:
             continue
-        quote_text = result.text[:max_quote_chars]
+        quote_text = quote_source_text[:max_quote_chars]
         if not quote_text:
             continue
         quotes.append(
@@ -96,7 +97,11 @@ def build_index(request: BuildIndexRequest) -> dict:
     if not documents:
         raise HTTPException(status_code=400, detail="No supported documents found in documents/")
 
-    chunker = get_chunker(request.strategy)
+    chunker = get_chunker(
+        request.strategy,
+        chunk_size=request.chunk_size,
+        overlap=request.overlap,
+    )
     chunks = chunker.chunk_documents(documents)
     if not chunks:
         raise HTTPException(status_code=400, detail="Documents were loaded, but no chunks were created")
@@ -173,6 +178,13 @@ def search(request: SearchRequest) -> dict:
                 "section": result.section,
                 "chunk_id": result.chunk_id,
                 "strategy": result.strategy,
+                "root_document_id": result.root_document_id,
+                "parent_id": result.parent_id,
+                "node_id": result.node_id,
+                "node_kind": result.node_kind,
+                "matched_chunk_id": result.matched_chunk_id,
+                "matched_chunk_text": result.matched_chunk_text,
+                "expansion_mode": result.expansion_mode,
             }
             for result in response.results
         ],

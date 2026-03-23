@@ -53,8 +53,10 @@ class StructuredChunker(BaseChunker):
     def chunk_documents(self, documents: list[Document]) -> list[Chunk]:
         chunks: list[Chunk] = []
         for document in documents:
+            root_document_id = _root_document_id(document)
             sections = split_document_sections(document)
             for section_index, (section_name, section_text) in enumerate(sections):
+                parent_id = _section_node_id(document, section_index)
                 subchunks = split_text_fixed(section_text, self.max_section_chars, self.overlap)
                 for sub_index, text in enumerate(subchunks):
                     suffix = f"{section_index}-{sub_index}"
@@ -67,17 +69,28 @@ class StructuredChunker(BaseChunker):
                                 section=section_name,
                                 chunk_id=f"{document.title}:{suffix}",
                                 strategy=self.strategy,
+                                root_document_id=root_document_id,
+                                parent_id=parent_id,
+                                node_id=_chunk_node_id(document, section_index, sub_index),
+                                node_kind="chunk",
+                                section_index=section_index,
+                                chunk_index=sub_index,
                             ),
                         )
                     )
         return chunks
 
 
-def get_chunker(strategy: ChunkStrategy) -> BaseChunker:
+def get_chunker(
+    strategy: ChunkStrategy,
+    *,
+    chunk_size: int | None = None,
+    overlap: int | None = None,
+) -> BaseChunker:
     if strategy == "fixed":
-        return FixedSizeChunker()
+        return FixedSizeChunker(chunk_size=chunk_size, overlap=overlap)
     if strategy == "structured":
-        return StructuredChunker()
+        return StructuredChunker(max_section_chars=chunk_size, overlap=overlap)
     raise ValueError(f"Unsupported strategy: {strategy}")
 
 
@@ -146,3 +159,15 @@ def _split_large_plain_sections(text: str) -> list[tuple[str, str]]:
             )
         )
     ]
+
+
+def _root_document_id(document: Document) -> str:
+    return f"{document.title}:document"
+
+
+def _section_node_id(document: Document, section_index: int) -> str:
+    return f"{document.title}:section:{section_index}"
+
+
+def _chunk_node_id(document: Document, section_index: int, chunk_index: int) -> str:
+    return f"{document.title}:chunk:{section_index}:{chunk_index}"

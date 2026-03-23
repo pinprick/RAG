@@ -122,6 +122,13 @@ def _serialize_retrieval_mode(
                 "section": result.section,
                 "chunk_id": result.chunk_id,
                 "strategy": result.strategy,
+                "root_document_id": result.root_document_id,
+                "parent_id": result.parent_id,
+                "node_id": result.node_id,
+                "node_kind": result.node_kind,
+                "matched_chunk_id": result.matched_chunk_id,
+                "matched_chunk_text": result.matched_chunk_text,
+                "expansion_mode": result.expansion_mode,
             }
             for result in response.results
         ],

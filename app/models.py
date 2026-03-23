@@ -26,6 +26,12 @@ class ChunkMetadata:
     section: str
     chunk_id: str
     strategy: ChunkStrategy
+    root_document_id: str | None = None
+    parent_id: str | None = None
+    node_id: str | None = None
+    node_kind: str | None = None
+    section_index: int | None = None
+    chunk_index: int | None = None
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -51,10 +57,19 @@ class SearchResult:
     section: str
     chunk_id: str
     strategy: ChunkStrategy
+    root_document_id: str | None = None
+    parent_id: str | None = None
+    node_id: str | None = None
+    node_kind: str | None = None
+    matched_chunk_id: str | None = None
+    matched_chunk_text: str | None = None
+    expansion_mode: str | None = None
 
 
 class BuildIndexRequest(BaseModel):
     strategy: ChunkStrategy
+    chunk_size: int | None = Field(default=None, ge=64, le=20000)
+    overlap: int | None = Field(default=None, ge=0, le=5000)
 
 
 class SearchRequest(BaseModel):

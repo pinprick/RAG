@@ -49,6 +49,12 @@ class IndexStore:
                     section=item["section"],
                     chunk_id=item["chunk_id"],
                     strategy=item["strategy"],
+                    root_document_id=item.get("root_document_id"),
+                    parent_id=item.get("parent_id"),
+                    node_id=item.get("node_id"),
+                    node_kind=item.get("node_kind"),
+                    section_index=item.get("section_index"),
+                    chunk_index=item.get("chunk_index"),
                 ),
             )
             for item in raw_metadata
@@ -80,6 +86,12 @@ class IndexStore:
                     section=chunk.metadata.section,
                     chunk_id=chunk.metadata.chunk_id,
                     strategy=chunk.metadata.strategy,
+                    root_document_id=chunk.metadata.root_document_id,
+                    parent_id=chunk.metadata.parent_id,
+                    node_id=chunk.metadata.node_id,
+                    node_kind=chunk.metadata.node_kind,
+                    matched_chunk_id=chunk.metadata.chunk_id,
+                    matched_chunk_text=chunk.text,
                 )
             )
         return results
