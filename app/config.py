@@ -5,6 +5,7 @@ from pathlib import Path
 @dataclass(slots=True)
 class Settings:
     base_dir: Path = field(default_factory=lambda: Path(__file__).resolve().parents[1])
+    workspace_dir: Path = field(init=False)
     documents_dir: Path = field(init=False)
     index_dir: Path = field(init=False)
     ollama_base_url: str = "http://localhost:11434"
@@ -22,6 +23,7 @@ class Settings:
     retrieval_use_relevance_filter: bool = True
 
     def __post_init__(self) -> None:
+        self.workspace_dir = self.base_dir.parent
         self.documents_dir = self.base_dir / "documents"
         self.index_dir = self.base_dir / "index"
 
